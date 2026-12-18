@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prompt Polisher</title>
+<meta name="claude:search" content="A prompt improver: paste a rough prompt, answer decks of four multiple-choice questions that Claude writes for it, and get back a polished, structured XML prompt to copy into another chat or Claude Code session. Works in English or Bahasa Melayu, marks predicted details as assumptions, and keeps a history of past prompts. Also called a prompt engineer, prompt builder or brief writer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#123341);--ink:light-dark(#13242e,#e8f1f3);
+--soft:light-dark(#4b5d66,#a9bcc3);--line:light-dark(#d9dccb,#24404d);--card:light-dark(#ffffff,#112630);
+--brown:light-dark(#a8551b,#e39a62);--acc:light-dark(#d6127e,#ff4fa8);--accink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+header{background:var(--sea);padding:28px 16px 22px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800}
+header p{margin:0;color:var(--soft);max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;padding:24px 16px 48px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section,aside{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+h2{font-size:22px;margin:0 0 4px;line-height:1.2}
+h3{font-size:17px;margin:0 0 10px}
+label{font-weight:600}
+textarea{width:100%;font:16px/1.5 Overpass,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical}
+input[type=text]{width:100%;font:16px Overpass,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}
+textarea:focus,input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:600 16px Overpass,sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.meta{color:var(--soft);font-size:14px}
+.deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+@media(max-width:640px){.deck{grid-template-columns:minmax(0,1fr)}}
+.q{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)}
+.tag{display:inline-block;font-size:13px;color:var(--brown);font-weight:600;margin-bottom:4px}
+.q p{margin:0 0 10px;font-weight:600}
+.opt{display:block;width:100%;text-align:start;border:1px solid var(--line);background:var(--card);margin-top:8px;padding:10px 12px;font-weight:400}
+.opt b{display:block;font-weight:600}
+.opt span{font-size:14px;color:var(--soft)}
+.opt[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;flex:1 1 140px}
+.bar i{display:block;height:100%;background:var(--brown)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 "Overpass Mono",monospace;white-space:pre-wrap;max-height:70vh}
+.asm{background:var(--sea);border-radius:10px;padding:12px 16px;margin-top:14px}
+.asm ul{margin:6px 0 0;padding-inline-start:20px}
+.hist{list-style:none;margin:10px 0 0;padding:0}
+.hist li{border-top:1px solid var(--line);padding:10px 0}
+.hist button{border:0;padding:4px 0;min-height:36px;text-align:start;width:100%}
+.hist small{color:var(--soft)}
+.err{color:var(--acc);font-weight:600}
+.done{list-style:none;padding:0;margin:10px 0 0}
+.done li{font-size:14px;color:var(--soft);border-top:1px dashed var(--line);padding:6px 0}
+section+section{margin-top:20px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.q{transition:border-color .2s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Prompt Polisher</h1>
+<p>Paste a rough prompt. Claude interviews you in decks of 4 questions, then writes a structured prompt ready to paste into any session. English or Bahasa Melayu, detected for you.</p>
+</div></header>
+
+<main class="wrap">
+<div>
+<section id="start">
+<h2>Your rough prompt</h2>
+<p class="meta">One line is enough. Example: "make a todo app with login"</p>
+<textarea id="rough" rows="5" placeholder="e.g. buat website untuk kedai kek saya"></textarea>
+<div class="row"><button class="go" id="begin">Start interview</button><span class="meta" id="status1"></span></div>
+</section>
+
+<section id="interview" hidden>
+<div class="row" style="margin-top:0"><h2 id="deckTitle" style="flex:1 1 auto">Deck 1</h2><span class="meta" id="catLabel"></span></div>
+<div class="row" style="margin-top:6px"><span class="meta">Coverage</span><div class="bar"><i id="cov" style="width:0%"></i></div><span class="meta" id="covTxt">0%</span></div>
+<div class="deck" id="deck"></div>
+<div class="row">
+<button class="go" id="next">Next deck</button>
+<button id="write">Write the prompt now</button>
+<span class="meta" id="status2"></span>
+</div>
+<ul class="done" id="answered"></ul>
+</section>
+
+<section id="result" hidden style="margin-top:20px">
+<div class="row" style="margin-top:0"><h2 style="flex:1 1 auto">Polished prompt</h2><button class="go" id="copy">Copy prompt</button></div>
+<pre id="out"></pre>
+<div class="asm" id="asmBox" hidden><b>Review these assumptions</b><ul id="asm"></ul></div>
+<div class="row">
+<button id="more">Refine with another deck</button>
+<button id="reset">New prompt</button>
+<span class="meta" id="status3"></span>
+</div>
+</section>
+</div>
+
+<aside>
+<h3>History</h3>
+<p class="meta" id="histNote">Past polished prompts appear here.</p>
+<ul class="hist" id="hist"></ul>
+</aside>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const RULES=`You are Prompt Polisher. You turn a user's rough prompt into a polished, extensive, Claude-optimised prompt. You never carry out the task itself.
+LANGUAGE: if the rough prompt is mainly Bahasa Melayu (including mixed Malay/English), use Bahasa Melayu for everything; otherwise English. XML tag names stay English.
+CATEGORIES: coding, writing, design, research, other.
+CHECKLISTS:
+- Universal: goal, audience, why, deliverable, format, length, tone, deadline, existing inputs, constraints, out of scope, success criteria, verification.
+- Coding: stack/versions, new vs existing repo, hosting, data/storage, auth/security, APIs, error handling, performance, tests, accessibility, i18n, logging, CI/CD, style, git workflow, docs, compatibility.
+- Writing: reader level, purpose, voice, structure, word count, sources, SEO, call to action, format, examples, review.
+- Design: medium/size, platform, brand colours/fonts, mood references, audience, copy, imagery, layout, accessibility, files, variations, motion, things to avoid.
+- Research: exact question, scope, source trust, depth, data, methods, comparison criteria, output, uncertainty, recommendations, citations.`;
+
+const DECK_SPEC=`Write the NEXT interview deck. Rules:
+- EXACTLY 4 questions. Each has a short header (max 12 chars), the question, 2 to 4 options each with label (1-5 words) and a one-line desc. Recommended option first, its label ending " (Recommended)" (Malay: " (Disyorkan)"). multi=true when choices are not exclusive.
+- Never ask what the rough prompt or earlier answers already cover. Never repeat. Go deeper each deck: goal/outcome, then context, then specifics, then edge cases and quality bar.
+- coverage = your honest estimate (0-100) of how much of the checklist is answered or safely predictable AFTER the previous answers. When coverage >= 80 and this is deck 2 or later, make the last option of question 4 "Enough — write the prompt now" (Malay: "Cukup — tulis prompt sekarang").
+Return ONLY JSON: {"language":"en"|"ms","category":"coding|writing|design|research|other","deckTitle":"short theme","coverage":number,"questions":[{"header":"","q":"","multi":false,"options":[{"label":"","desc":""}]}]}`;
+
+const WRITE_SPEC=`Now write the polished prompt.
+PREDICT generously: add every detail a senior expert would include that the user did not say (edge cases, risks, best practices, quality bar, security, accessibility, performance, verification). Start each such item with [ASSUMED] (Malay: [ANDAIAN]). Never mark what the user said. Never invent facts about the user; use {{placeholders}}.
+Use these XML sections in order, each with bullet lists, written as direct instructions to Claude:
+<role> <goal> <context> <task> <requirements> <predicted_considerations> <constraints> <out_of_scope> <process> <success_criteria> <output_format> <examples>
+<process> must contain: 1. Before starting, ask me clarifying questions in decks of exactly 4 multiple-choice questions (use AskUserQuestion if available), as many rounds as needed, and wait for my answers. 2. Confirm a short plan before large or irreversible work. 3. Do the work step by step. 4. Self-review against every requirement, constraint and success criterion before finishing; fix gaps and report anything unverified.
+<success_criteria> is a "- [ ]" checklist of concrete, testable items. <out_of_scope> lists what NOT to do. <examples> says None if nothing useful.
+Output format: the XML prompt only, no code fence, no preface. Then a line containing exactly ===ASSUMPTIONS=== then 3 to 8 lines starting "- " naming the most important assumptions to review.`;
+
+let S={id:null,rough:'',lang:'en',category:'',decks:[],prompt:'',assumptions:[],created:0};
+let sample=null,db=null,uid=null,history=[],busy=false;
+
+const T={
+ en:{next:'Next deck',write:'Write the prompt now',copy:'Copy prompt',copied:'Copied',more:'Refine with another deck',reset:'New prompt',deck:'Deck',other:'Other (type your own)',think:'Claude is writing the next deck…',writing:'Writing your prompt…',asm:'Review these assumptions'},
+ ms:{next:'Dek seterusnya',write:'Tulis prompt sekarang',copy:'Salin prompt',copied:'Disalin',more:'Perhalusi dengan dek lagi',reset:'Prompt baharu',deck:'Dek',other:'Lain-lain (taip sendiri)',think:'Claude sedang menulis dek seterusnya…',writing:'Menulis prompt anda…',asm:'Semak andaian ini'}};
+const t=k=>(T[S.lang]||T.en)[k];
+
+function transcript(){
+ let s=`ROUGH PROMPT:\n${S.rough}\n`;
+ S.decks.forEach((d,i)=>{
+  if(!d.answers) return;
+  s+=`\nDECK ${i+1} (${d.deckTitle}) ANSWERS:\n`;
+  d.questions.forEach((q,j)=>{
+   const a=d.answers[j]||{picked:[],other:''};
+   const picks=a.picked.map(k=>q.options[k]?.label).filter(Boolean);
+   if(a.other) picks.push('Other: '+a.other);
+   s+=`- ${q.q} => ${picks.join('; ')||'(skipped: predict it)'}\n`;
+  });
+ });
+ return s;
+}
+
+function readAnswers(){
+ const d=S.decks.at(-1); if(!d) return;
+ d.answers=d.questions.map((q,j)=>({
+  picked:[...document.querySelectorAll(`#deck [data-q="${j}"][aria-pressed=true]`)].map(b=>+b.dataset.o),
+  other:($('oth'+j)?.value||'').trim()}));
+}
+
+function wantsStop(){
+ const d=S.decks.at(-1); if(!d?.answers) return false;
+ const q=d.questions[3],a=d.answers[3];
+ return a&&a.picked.some(k=>/^(Enough|Cukup)/i.test(q.options[k]?.label||''));
+}
+
+function renderDeck(){
+ const d=S.decks.at(-1),n=S.decks.length;
+ $('deckTitle').textContent=`${t('deck')} ${n} — ${d.deckTitle||''}`;
+ $('catLabel').textContent=S.category;
+ $('cov').style.width=(d.coverage|0)+'%';$('covTxt').textContent=(d.coverage|0)+'%';
+ $('deck').innerHTML=d.questions.map((q,j)=>`<div class="q"><span class="tag">${esc(q.header)}${q.multi?' · pick any':''}</span><p>${esc(q.q)}</p>${
+  q.options.map((o,k)=>`<button class="opt" data-q="${j}" data-o="${k}" data-m="${q.multi?1:0}" aria-pressed="${d.answers?.[j]?.picked.includes(k)?'true':'false'}"><b>${esc(o.label)}</b><span>${esc(o.desc)}</span></button>`).join('')
+ }<input type="text" id="oth${j}" placeholder="${esc(t('other'))}" value="${esc(d.answers?.[j]?.other||'')}"></div>`).join('');
+ $('answered').innerHTML=S.decks.slice(0,-1).map((p,i)=>`<li>${esc(t('deck'))} ${i+1}: ${esc(p.deckTitle)} ✓</li>`).join('');
+ $('next').textContent=t('next');$('write').textContent=t('write');
+}
+
+function show(){
+ $('interview').hidden=!S.decks.length;
+ $('result').hidden=!S.prompt;
+ if(S.decks.length) renderDeck();
+ if(S.prompt){
+  $('out').textContent=S.prompt;
+  $('asmBox').hidden=!S.assumptions.length;
+  $('asmBox').querySelector('b').textContent=t('asm');
+  $('asm').innerHTML=S.assumptions.map(a=>`<li>${esc(a)}</li>`).join('');
+  $('copy').textContent=t('copy');$('more').textContent=t('more');$('reset').textContent=t('reset');
+ }
+ $('rough').value=S.rough;
+ window.claude?.hot?.snapshot?.(()=>S);
+}
+
+function setBusy(b,msgEl,msg){
+ busy=b;['begin','next','write','more'].forEach(i=>$(i).disabled=b);
+ if(msgEl) $(msgEl).textContent=msg||'';
+}
+
+function fail(el,e){
+ const m=e?.code==='rate_limited'?'Rate limited — wait a minute, then try again.':
+  e?.code==='not_granted'?'Claude access was not allowed for this page.':(e?.message||'Something went wrong. Try again.');
+ $(el).innerHTML=`<span class="err">${esc(m)}</span>`;
+}
+
+async function nextDeck(el){
+ if(!sample){$(el).innerHTML='<span class="err">Claude is not available in this view. Open the page on claude.ai while signed in.</span>';return}
+ setBusy(true,el,t('think'));
+ try{
+  const v=await sample.json(`${RULES}\n\n${transcript()}\n\nThis will be deck ${S.decks.length+1}.\n${DECK_SPEC}`,{modelTier:'default'});
+  if(!v||!Array.isArray(v.questions)||!v.questions.length) throw new Error('Claude returned an empty deck. Try again.');
+  v.questions=v.questions.slice(0,4).map(q=>({header:String(q.header||''),q:String(q.q||''),multi:!!q.multi,options:(q.options||[]).slice(0,4).map(o=>({label:String(o.label||''),desc:String(o.desc||'')}))}));
+  S.lang=v.language==='ms'?'ms':'en';S.category=String(v.category||'');
+  S.decks.push({deckTitle:String(v.deckTitle||''),coverage:Math.max(0,Math.min(100,+v.coverage||0)),questions:v.questions});
+  setBusy(false,el,'');show();
+  $('interview').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(e){setBusy(false);fail(el,e)}
+}
+
+async function writePrompt(el){
+ if(!sample) return;
+ readAnswers();
+ setBusy(true,el,t('writing'));
+ $('result').hidden=false;$('out').textContent='';$('asmBox').hidden=true;
+ $('result').scrollIntoView({behavior:'smooth',block:'start'});
+ try{
+  const r=await sample(`${RULES}\n\n${transcript()}\n\n${WRITE_SPEC}`,{modelTier:'complex',onText:({text})=>{$('out').textContent=text.split('===ASSUMPTIONS===')[0]}});
+  const [p,a='']=r.text.split('===ASSUMPTIONS===');
+  S.prompt=p.replace(/^```\w*\n?|```\s*$/g,'').trim();
+  S.assumptions=a.split('\n').map(x=>x.replace(/^\s*[-*]\s*/,'').trim()).filter(Boolean).slice(0,8);
+  if(!S.id){S.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.created=Date.now()}
+  setBusy(false,el,'');show();save();
+ }catch(e){setBusy(false);fail(el,e)}
+}
+
+/* ---------- history ---------- */
+const LS='pp-history-v1';
+function lsLoad(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch{return[]}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify(history.slice(0,50)))}catch{}}
+function entry(){return{id:S.id,rough:S.rough,lang:S.lang,category:S.category,decks:S.decks,prompt:S.prompt,assumptions:S.assumptions,created:S.created,updated:Date.now()}}
+
+async function save(){
+ const e=entry();
+ history=[e,...history.filter(h=>h.id!==e.id)];renderHist();
+ if(db&&uid){try{await db.doc(`data/users/${uid}/prompts/${e.id}`).set(JSON.parse(JSON.stringify(e)))}catch{lsSave()}}
+ else lsSave();
+}
+async function del(id){
+ history=history.filter(h=>h.id!==id);renderHist();
+ if(db&&uid){try{await db.doc(`data/users/${uid}/prompts/${id}`).delete()}catch{}}else lsSave();
+}
+function renderHist(){
+ $('histNote').textContent=history.length?(db&&uid?'Saved to your account, private to you.':'Saved in this browser only.'):'Past polished prompts appear here.';
+ $('hist').innerHTML=history.map(h=>`<li><button data-open="${esc(h.id)}"><b>${esc(h.rough.slice(0,70))}${h.rough.length>70?'…':''}</b><br><small>${esc(new Date(h.updated||h.created).toLocaleString())} · ${esc(h.category)} · ${h.lang==='ms'?'BM':'EN'}</small></button><button data-del="${esc(h.id)}" style="width:auto;color:var(--soft);font-weight:400;font-size:14px">Delete</button></li>`).join('');
+}
+async function loadHist(){
+ history=lsLoad();renderHist();
+ try{
+  const user=await window.claude?.use?.('user');db=await window.claude?.use?.('db');
+  if(user&&db){uid=await user.id();
+   const snap=await db.collection(`data/users/${uid}/prompts`).orderBy('updated','desc').limit(50).get();
+   const remote=snap.docs.map(d=>d.data());
+   const ids=new Set(remote.map(r=>r.id));
+   const local=history.filter(h=>!ids.has(h.id));
+   history=[...remote,...local].sort((a,b)=>(b.updated||0)-(a.updated||0));
+   for(const h of local){try{await db.doc(`data/users/${uid}/prompts/${h.id}`).set(h)}catch{}}
+   renderHist();
+  }
+ }catch{db=null;uid=null;renderHist()}
+}
+
+/* ---------- events ---------- */
+$('begin').onclick=()=>{
+ const r=$('rough').value.trim(); if(!r){$('status1').textContent='Type a rough prompt first.';return}
+ S={id:null,rough:r,lang:'en',category:'',decks:[],prompt:'',assumptions:[],created:0};show();nextDeck('status1');
+};
+$('deck').addEventListener('click',e=>{
+ const b=e.target.closest('.opt'); if(!b) return;
+ if(b.dataset.m!=='1') document.querySelectorAll(`#deck [data-q="${b.dataset.q}"]`).forEach(x=>x!==b&&x.setAttribute('aria-pressed','false'));
+ b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');
+ readAnswers();window.claude?.hot?.snapshot?.(()=>S);
+});
+$('deck').addEventListener('input',()=>readAnswers());
+$('next').onclick=()=>{readAnswers(); if(wantsStop()) writePrompt('status2'); else nextDeck('status2')};
+$('write').onclick=()=>writePrompt('status2');
+$('more').onclick=()=>{S.prompt='';show();nextDeck('status3')};
+$('reset').onclick=()=>{S={id:null,rough:'',lang:'en',category:'',decks:[],prompt:'',assumptions:[],created:0};show();$('rough').focus()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(S.prompt);$('copy').textContent=t('copied');setTimeout(()=>$('copy').textContent=t('copy'),1500)}catch{const r=document.createRange();r.selectNodeContents($('out'));getSelection().removeAllRanges();getSelection().addRange(r);$('status3').textContent='Selected — press Ctrl/Cmd+C to copy.'}};
+$('hist').addEventListener('click',e=>{
+ const o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
+ if(d){del(d.dataset.del);return}
+ if(o){const h=history.find(x=>x.id===o.dataset.open); if(h){S=JSON.parse(JSON.stringify(h));show();$((S.prompt?'result':'interview')).scrollIntoView({behavior:'smooth'})}}
+});
+addEventListener('claude:export',e=>e.detail.setRows('#hist',history.map(h=>({'Rough prompt':h.rough,'Category':h.category,'Language':h.lang,'Polished prompt':h.prompt}))));
+
+function start(data){
+ if(data&&data.rough!==undefined) S=data;
+ show();loadHist();
+ window.claude?.use?.('sample').then(s=>{sample=s;if(!s)$('status1').textContent='Claude is not available in this view.'}).catch(()=>{});
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
